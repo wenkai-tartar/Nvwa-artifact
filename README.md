@@ -11,6 +11,10 @@ for AI Network Simulation." It contains the `Nvwa/` source tree, setup scripts,
 experiment runners, plotting scripts, curated lightweight result data, and the
 archived CSV inputs used to regenerate the final paper figures.
 
+> [!IMPORTANT]
+> Please reserve at least one week for artifact evaluation (AE), especially if
+> you plan to run the full experiments or large individual data points.
+
 This artifact reproduces the paper's experimental figures:
 
 - Figure 1(a)-(c): memory-stage, memory-composition, and NodeBfs initialization
@@ -333,6 +337,48 @@ tmux new -s nvwa-full
 bash scripts/run_full_experiments.sh
 ```
 
+The table below gives the observed runtime from a serial CloudLab Clemson
+`r7525` run. It uses the OOM-avoidance settings shown below, so the high-risk
+`NodeBfs` points are not included in the runtime estimate. Runtime can vary with
+CPU load, storage, and trace download speed.
+
+| Experiment | Full workload covered by the estimate | Observed runtime |
+| --- | --- | --- |
+| Experiment 1: FatTree Ring AllReduce | 21 completed data points; excludes `NodeBfs k=56` | About 24 h 52 min |
+| Experiment 2: FatTree Memory Profile | 3 data points | About 1 min |
+| Experiment 3: NodeBfs Initialization Profile | 3 data points | Under 1 min |
+| Experiment 4: Dragonfly Ring AllReduce | 14 completed data points; excludes `NodeBfs h=14` | About 20 h 31 min |
+| Experiment 5: Torus Ring AllReduce | 14 data points | About 26 h 20 min |
+| Experiment 6: ATLAHS Production Workload | Default LLaMA trace, 2 routing data points | Under 1 min, plus trace download time |
+| Experiment 7: Workload-Size AllReduce | 36 data points | About 11 h 42 min |
+| Experiment 8: FatTree Failure Handling | 14 completed data points; excludes `NodeBfs k=56` | About 7 h 43 min |
+| Experiment 9: Non-Minimal Routing | 36 data points | About 20 h 48 min |
+| Total | Experiments 1-9 with the high-risk points skipped | About 112 h |
+
+Warning: on the CloudLab Clemson `r7525` node type, the largest topology-scale
+`NodeBfs` data points can run out of memory. The observed high-risk full-suite
+points are:
+
+| Experiment | Data point | Skip variable |
+| --- | --- | --- |
+| Experiment 1: FatTree Ring AllReduce | `NodeBfs k=56` | `NODEBFS_K_VALUES` |
+| Experiment 4: Dragonfly Ring AllReduce | `NodeBfs h=14` | `NODEBFS_H_VALUES` |
+| Experiment 8: FatTree Failure Handling | `NodeBfs k=56`, `failure_rate=0.001` | `BFS_K_VALUES` |
+
+Experiment 8 does not run `NodeBfs k=64` by default. If you manually enable
+larger `NodeBfs` FatTree failure points such as `k=64`, expect substantially
+higher memory use and a likely OOM on `r7525`.
+
+To skip these high-risk points and continue with the rest of the full suite on
+`r7525`, run:
+
+```bash
+NODEBFS_K_VALUES="8,16,24,32,40,48" \
+NODEBFS_H_VALUES="2,4,6,8,10" \
+BFS_K_VALUES="8,16,24,32,40,48" \
+  bash scripts/run_full_experiments.sh
+```
+
 Detach from the session with `Ctrl-b` then `d`, and later reattach with:
 
 ```bash
@@ -351,6 +397,13 @@ figures under `results/full_experiments_<RUN_ID>/figures/`. Set `PLOT_AFTER=0`
 to run only the experiments without plotting. Re-running the same command
 resumes the latest full suite and skips experiments that already completed
 successfully; use `--rerun-all` to run all selected experiments again.
+
+Experiment 6 downloads a public ATLAHS trace when `ATLAHS_TRACE` is not set.
+The default trace is a small LLaMA trace, so the default full-suite run validates
+the trace replay pipeline but does not numerically match the paper-scale Figure
+12 run. Reviewers who want to rerun the paper-scale Figure 12 workload should
+choose a larger trace explicitly; see
+[Paper-Scale Experiment 6 Trace](#paper-scale-experiment-6-trace).
 
 The full run generates complete result sets,
 but it can take many hours or longer when run serially. To run only a subset,
@@ -474,6 +527,7 @@ experiment.
 | --- | --- | --- | --- | --- |
 | 6 ATLAHS Production Workload | Routing system | `ROUTINGS` | `RuleBased,NodeBfs` | `RuleBased,NodeBfs` |
 | 6 ATLAHS Production Workload | Dragonfly scale | `DRAGONFLY_H_VALUES` | `auto` | `auto` |
+| 6 ATLAHS Production Workload | Trace source | `ATLAHS_TRACE`, `ATLAHS_TRACE_URL`, `ATLAHS_TRACE_CACHE_DIR` | default LLaMA trace | default LLaMA trace; use the Grok N256 trace below for paper-scale Figure 12 |
 | 6 ATLAHS Production Workload | Converted trace size | `ATLAHS_CONVERT_MAX_FLOWS` | `5000` | `0` (no truncation) |
 | 6 ATLAHS Production Workload | Replay trace size | `TRAFFIC_TRACE_MAX_FLOWS` | `5000` | `0` (no truncation) |
 | 6 ATLAHS Production Workload | Binary-trace conversion cap per rank | `ATLAHS_MAX_FLOWS_PER_RANK` | `16` | `200` |
@@ -676,3 +730,70 @@ bash plots/plot_figures.sh <EXPERIMENT_ID>
 | 7 | `bash scripts/run_experiment8_workload_size_allreduce.sh` |
 | 8 | `bash scripts/run_experiment9_fattree_failure_handling.sh` |
 | 9 | `bash scripts/run_experiment10_nonminimal_routing.sh` |
+
+### Paper-Scale Experiment 6 Trace
+
+Experiment 6 can use different ATLAHS trace files. Set `ATLAHS_TRACE_URL` when
+the script should download a trace, or set `ATLAHS_TRACE` when the trace already
+exists locally. The runner accepts ATLAHS/LogGOPSim `.bin` files, ATLAHS `.goal`
+files, and already converted Nvwa `.csv` traces. Binary and GOAL inputs are
+converted to CSV under the experiment results directory, so plan disk space for
+both the downloaded input and the converted trace. The default script chooses the
+small LLaMA trace below because it is quick to download and practical for
+resource-limited artifact review. It is not the trace used for the paper-scale
+Figure 12 result.
+
+| Trace choice | How to select it | Disk and memory requirement | Expected run |
+| --- | --- | --- | --- |
+| Default LLaMA trace | Leave `ATLAHS_TRACE` and `ATLAHS_TRACE_URL` unset | About `241872936` bytes, roughly 231 MiB. The converted CSV is small for the default run. | `auto` selects `h=2`; this validates trace replay but does not match Figure 12 numerically. |
+| Grok314B N256 binary trace | Set `ATLAHS_TRACE_URL` to the Grok URL below, or set `ATLAHS_TRACE` to a local `grok.bin` | About `36732921464` bytes, roughly 34.2 GiB, for the `.bin` download. Keep at least 50 GiB free in a scratch directory for the binary, converted sampled CSV, and logs. The full unbounded CSV can be much larger, so use substantially more scratch space if removing the per-rank sample cap. | With `ATLAHS_MAX_FLOWS_PER_RANK=200`, the run emits about 409,600 flows, `auto` selects `h=5`, and the generated Figure 12 is comparable to the paper-scale archived data. |
+
+The Grok N256 trace URL is:
+
+```text
+http://storage2.spcl.ethz.ch/traces/ai/grok/Grok314B_N256_GPU1024_TP4_PP1_CP1_VP1_EP8_ETP4_GBS2048/grok.bin
+```
+
+Put this large file under a scratch directory, not inside the git checkout. The
+download is resumable because the experiment script uses `curl -C -`. The
+sampled paper-scale Figure 12 run has modest constructor memory in the archived
+data, about 2.1 GiB peak for the NodeBfs case, but reserve at least 16 GiB of
+free RAM and avoid running it concurrently with other large experiments. If the
+server does not have enough disk space for the Grok binary, use the default
+LLaMA trace for a pipeline check, or regenerate the exact paper figure from the
+archived CSV inputs with `bash plots/plot_figures.sh --full-data all`.
+
+To manually run paper-scale Experiment 6 from the artifact root:
+
+```bash
+tmux new -s nvwa-exp6-grok
+
+SCRATCH=/path/to/scratch/nvwa-atlahs
+mkdir -p "${SCRATCH}"
+
+ATLAHS_TRACE_CACHE_DIR="${SCRATCH}" \
+ATLAHS_TRACE_URL="http://storage2.spcl.ethz.ch/traces/ai/grok/Grok314B_N256_GPU1024_TP4_PP1_CP1_VP1_EP8_ETP4_GBS2048/grok.bin" \
+ATLAHS_TRACE_FORMAT=bin \
+ATLAHS_CONVERT_MAX_FLOWS=0 \
+ATLAHS_MAX_FLOWS_PER_RANK=200 \
+TRAFFIC_TRACE_MAX_FLOWS=0 \
+DRAGONFLY_H_VALUES=auto \
+ROUTINGS="RuleBased,NodeBfs" \
+SKIP_BUILD=1 \
+  bash scripts/run_full_experiments.sh --rerun-all 6
+```
+
+If the Grok trace has already been downloaded, point `ATLAHS_TRACE` at the local
+file instead of setting `ATLAHS_TRACE_URL`:
+
+```bash
+ATLAHS_TRACE=/path/to/grok.bin \
+ATLAHS_TRACE_FORMAT=bin \
+ATLAHS_CONVERT_MAX_FLOWS=0 \
+ATLAHS_MAX_FLOWS_PER_RANK=200 \
+TRAFFIC_TRACE_MAX_FLOWS=0 \
+DRAGONFLY_H_VALUES=auto \
+ROUTINGS="RuleBased,NodeBfs" \
+SKIP_BUILD=1 \
+  bash scripts/run_full_experiments.sh --rerun-all 6
+```
