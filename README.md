@@ -355,9 +355,9 @@ CPU load, storage, and trace download speed.
 | Experiment 9: Non-Minimal Routing | 36 data points | About 20 h 48 min |
 | Total | Experiments 1-9 with the high-risk points skipped | About 112 h |
 
-Warning: on the CloudLab Clemson `r7525` node type, the largest topology-scale
-`NodeBfs` data points can run out of memory. The observed high-risk full-suite
-points are:
+
+**Warning: on the CloudLab Clemson `r7525` node type, the largest topology-scale `NodeBfs` data points can run out of memory.**
+The observed high-risk points are:
 
 | Experiment | Data point | Skip variable |
 | --- | --- | --- |
@@ -365,12 +365,9 @@ points are:
 | Experiment 4: Dragonfly Ring AllReduce | `NodeBfs h=14` | `NODEBFS_H_VALUES` |
 | Experiment 8: FatTree Failure Handling | `NodeBfs k=56`, `failure_rate=0.001` | `BFS_K_VALUES` |
 
-Experiment 8 does not run `NodeBfs k=64` by default. If you manually enable
-larger `NodeBfs` FatTree failure points such as `k=64`, expect substantially
-higher memory use and a likely OOM on `r7525`.
+Experiment 8 does not run `NodeBfs k=64` by default. If you manually enable larger `NodeBfs` FatTree failure points such as `k=64`, expect substantially higher memory use and a likely OOM on `r7525`.
 
-To skip these high-risk points and continue with the rest of the full suite on
-`r7525`, run:
+To skip these high-risk points and continue with the rest of the full suite on `r7525`, run:
 
 ```bash
 NODEBFS_K_VALUES="8,16,24,32,40,48" \
@@ -379,7 +376,7 @@ BFS_K_VALUES="8,16,24,32,40,48" \
   bash scripts/run_full_experiments.sh
 ```
 
-Detach from the session with `Ctrl-b` then `d`, and later reattach with:
+You can detach from the session with `Ctrl-b` then `d`, and later reattach with:
 
 ```bash
 tmux attach -t nvwa-full
