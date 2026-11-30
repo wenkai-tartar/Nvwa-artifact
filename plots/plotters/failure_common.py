@@ -24,7 +24,7 @@ from matplotlib.lines import Line2D
 SYSTEMS = [
     {
         "key": "nvwa",
-        "label": "Nvwa",
+        "label": "Nüwa",
         "routings": {"RuleBased"},
         "color": "#1f77b4",
         "marker": "^",

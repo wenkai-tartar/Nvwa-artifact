@@ -22,11 +22,16 @@ from matplotlib.lines import Line2D
 
 
 SERIES = {
-    "baseline": {"label": "Shortest", "color": "#1f77b4", "marker": "o"},
-    "valiant": {"label": "Valiant", "color": "#ff7f0e", "marker": "s"},
-    "ugal": {"label": "UGAL", "color": "#2ca02c", "marker": "^"},
-    "detour1": {"label": "Detour1", "color": "#ff7f0e", "marker": "s"},
-    "detour2": {"label": "Detour2", "color": "#d62728", "marker": "D"},
+    "dragonfly": {
+        "valiant": {"label": "valiant", "color": "#1f77b4", "marker": "^"},
+        "ugal": {"label": "UGAL", "color": "#2ca02c", "marker": "o"},
+        "baseline": {"label": "shortest", "color": "#ff7f0e", "marker": "s"},
+    },
+    "torus": {
+        "detour1": {"label": "detour1", "color": "#1f77b4", "marker": "^"},
+        "detour2": {"label": "detour2", "color": "#ff7f0e", "marker": "s"},
+        "baseline": {"label": "shortest", "color": "#2ca02c", "marker": "o"},
+    },
 }
 
 PLATFORMS = {
@@ -34,13 +39,13 @@ PLATFORMS = {
         "param_name": "h",
         "xlabel": "Dragonfly h",
         "xprefix": "DF",
-        "series": ["baseline", "valiant", "ugal"],
+        "series": ["valiant", "ugal", "baseline"],
     },
     "torus": {
         "param_name": "d",
         "xlabel": "3D-Torus d",
         "xprefix": "TR",
-        "series": ["baseline", "detour1", "detour2"],
+        "series": ["detour1", "detour2", "baseline"],
     },
 }
 
@@ -271,7 +276,7 @@ def load_rows(path: Path, *, include_failed: bool) -> list[dict[str, object]]:
                 "param_value": param_value,
                 "scale_label": f"{platform_spec['xprefix']}{param_value}",
                 "series_key": series,
-                "series": SERIES[series]["label"],
+                "series": SERIES[platform][series]["label"],
                 "routing": ",".join(sorted(item for item in values["routing"] if item)),
                 "exec_time_s": exec_time,
                 "exec_peak_mem_gb": exec_mem,
@@ -317,14 +322,14 @@ def legend_handles(platform: str, series_keys: list[str] | None = None) -> list[
         Line2D(
             [0],
             [0],
-            color=str(SERIES[series]["color"]),
-            marker=str(SERIES[series]["marker"]),
+            color=str(SERIES[platform][series]["color"]),
+            marker=str(SERIES[platform][series]["marker"]),
             linewidth=2.2,
             markersize=6.5,
-            markerfacecolor="none",
-            markeredgecolor=str(SERIES[series]["color"]),
+            markerfacecolor=str(SERIES[platform][series]["color"]),
+            markeredgecolor=str(SERIES[platform][series]["color"]),
             markeredgewidth=1.25,
-            label=str(SERIES[series]["label"]),
+            label=str(SERIES[platform][series]["label"]),
         )
         for series in PLATFORMS[platform]["series"]
         if included is None or series in included
@@ -382,14 +387,14 @@ def plot_metric_axis(
         ax.plot(
             x_values,
             y_values,
-            color=str(SERIES[series]["color"]),
-            marker=str(SERIES[series]["marker"]),
+            color=str(SERIES[platform][series]["color"]),
+            marker=str(SERIES[platform][series]["marker"]),
             linewidth=2.2,
             markersize=6.5,
-            markerfacecolor="none",
-            markeredgecolor=str(SERIES[series]["color"]),
+            markerfacecolor=str(SERIES[platform][series]["color"]),
+            markeredgecolor=str(SERIES[platform][series]["color"]),
             markeredgewidth=1.25,
-            label=str(SERIES[series]["label"]),
+            label=str(SERIES[platform][series]["label"]),
             zorder=3 + platform_spec["series"].index(series),
         )
 
