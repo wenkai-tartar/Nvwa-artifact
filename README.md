@@ -743,6 +743,15 @@ SKIP_BUILD=1 \
 
 ### Experiment 9: Non-Minimal Routing Overhead
 
+**Torus shortest-path baseline (Figure 14).** The Torus comparison uses
+`NodeBfsWithHost` as its shortest-path baseline. In this topology, all nodes
+reside at level 0 and serve as both communication endpoints and forwarding
+nodes. Standard `NodeBfs` treats level-0 nodes as terminal hosts and does not
+expand BFS through them, leaving routes to non-neighbor destinations missing.
+`NodeBfsWithHost` allows these nodes to participate in BFS traversal and
+constructs the required multi-hop shortest-path routes. The runner therefore
+intentionally uses `NodeBfsWithHost` for the Torus baseline.
+
 ```bash
 ONLY_GROUPS="dragonfly_valiant,torus_detour1" \
 H_VALUES="2,4" \
