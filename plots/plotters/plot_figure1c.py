@@ -42,30 +42,6 @@ FINE_COMPONENTS = [
     },
 ]
 
-COARSE_COMPONENTS = [
-    {
-        "field": "topology_build_s",
-        "pct_field": "topology_pct",
-        "label": "Topology build",
-        "color": "#4C78A8",
-        "hatch": "",
-    },
-    {
-        "field": "routing_computation_s",
-        "pct_field": "routing_pct",
-        "label": "Routing computation",
-        "color": "#F58518",
-        "hatch": "////",
-    },
-    {
-        "field": "other_s",
-        "pct_field": "other_pct",
-        "label": "Others",
-        "color": "#54A24B",
-        "hatch": "",
-    },
-]
-
 FIGSIZE = (3.85, 2.35)
 LEGEND_FONTSIZE = 8.2
 LABEL_FONTSIZE = 9.5
@@ -96,15 +72,6 @@ FINE_STATS_FIELDS = BASE_STATS_FIELDS + [
     "other_pct",
 ]
 
-COARSE_STATS_FIELDS = BASE_STATS_FIELDS + [
-    "topology_build_s",
-    "routing_computation_s",
-    "other_s",
-    "topology_pct",
-    "routing_pct",
-    "other_pct",
-]
-
 FINE_INPUT_FIELDS = {
     "bfs_route_compute_s": "node_bfs_route_compute_s",
     "route_table_install_s": "node_bfs_route_table_install_s",
@@ -113,7 +80,6 @@ FINE_INPUT_FIELDS = {
     "route_table_install_pct": "node_bfs_route_table_install_pct",
     "other_pct": "node_bfs_other_pct",
 }
-COARSE_INPUT_FIELDS: dict[str, str] = {}
 DEFAULT_TIME_BREAKDOWN_NAME = "experiment_3_time_breakdown.csv"
 
 
@@ -161,21 +127,30 @@ def save(fig, out_dir: Path, name: str, formats: list[str]) -> list[Path]:
 def select_breakdown_schema(
     rows: list[dict[str, str]],
 ) -> tuple[list[dict[str, str]], list[str], dict[str, str]]:
-    fieldnames = set().union(*(row.keys() for row in rows))
-    fine_fields = set(FINE_INPUT_FIELDS.values())
-    coarse_fields = {
-        "topology_build_s",
-        "routing_computation_s",
-        "other_s",
-        "topology_pct",
-        "routing_pct",
-        "other_pct",
-    }
-    if fine_fields <= fieldnames:
-        return FINE_COMPONENTS, FINE_STATS_FIELDS, FINE_INPUT_FIELDS
-    if coarse_fields <= fieldnames:
-        return COARSE_COMPONENTS, COARSE_STATS_FIELDS, COARSE_INPUT_FIELDS
-    raise SystemExit("time-breakdown CSV lacks both fine NodeBfs and coarse timing breakdown columns")
+    bfs_rows = [row for row in rows if row.get("routing", "").startswith("NodeBfs")]
+    if not bfs_rows:
+        raise SystemExit("No NodeBfs rows found in the time-breakdown CSV")
+    required = ["init_total_s", *FINE_INPUT_FIELDS.values()]
+    for row in bfs_rows:
+        case = row.get("case_id") or f"k={row.get('k', '?')}"
+        for field in required:
+            value = number(row.get(field))
+            if value is None or value < 0 or (field == "init_total_s" and value == 0):
+                raise SystemExit(
+                    f"Figure 1(c) requires valid fine NodeBfs timings: {case}: {field} "
+                    "is missing or invalid. Rerun scripts/run_experiment7_nodebfs_initialization_time_profile.sh "
+                    "with the updated profiling script; coarse timing breakdowns cannot reproduce Figure 1(c)."
+                )
+        total = float(row["init_total_s"])
+        seconds = [float(row[FINE_INPUT_FIELDS[c["field"]]]) for c in FINE_COMPONENTS]
+        percentages = [float(row[FINE_INPUT_FIELDS[c["pct_field"]]]) for c in FINE_COMPONENTS]
+        if not math.isclose(sum(seconds), total, rel_tol=1e-6, abs_tol=0.000003):
+            raise SystemExit(f"Figure 1(c): {case}: fine timing components do not sum to initialization total")
+        if any(abs(p - 100.0 * s / total) > 0.02 for s, p in zip(seconds, percentages)):
+            raise SystemExit(f"Figure 1(c): {case}: percentages do not match fine timing components")
+        if abs(sum(percentages) - 100.0) > 0.02:
+            raise SystemExit(f"Figure 1(c): {case}: fine timing percentages do not sum to 100%")
+    return FINE_COMPONENTS, FINE_STATS_FIELDS, FINE_INPUT_FIELDS
 
 
 def summarize(

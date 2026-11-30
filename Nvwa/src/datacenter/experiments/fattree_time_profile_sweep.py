@@ -23,6 +23,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import math
 import os
 import platform
 import re
@@ -253,6 +254,40 @@ def pct(part: float, total: float) -> str:
     return f"{(100.0 * part / total if total else 0.0):.2f}"
 
 
+def node_bfs_breakdown(agg: Dict[str, Any], routing: str, total_s: float) -> Dict[str, str]:
+    if not routing.startswith("NodeBfs"):
+        return {}
+    if not math.isfinite(total_s) or total_s <= 0:
+        raise SystemExit("NodeBfs initialization total must be finite and positive; check the run log")
+
+    # These complete phases match the paper data. Their nested profiling stages
+    # are diagnostic details and must not be added again.
+    stages = {
+        "node_bfs_route_compute_s": "routing_node_bfs_calculate_routes",
+        "node_bfs_route_table_install_s": "routing_node_bfs_set_routing_entries",
+    }
+    times: Dict[str, float] = {}
+    for field, stage in stages.items():
+        raw = find_time_row(agg, stage).get("duration_s")
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            raise SystemExit(f"Missing or invalid NodeBfs timing stage {stage}; rebuild constructor and rerun")
+        if not math.isfinite(value) or value < 0:
+            raise SystemExit(f"Invalid NodeBfs timing stage {stage}: {raw}")
+        times[field] = value
+
+    other_s = total_s - sum(times.values())
+    # Log durations are rounded to six decimal places.
+    if other_s < -0.000002:
+        raise SystemExit("NodeBfs computation and installation exceed initialization total; check the run log")
+    times["node_bfs_other_s"] = max(0.0, other_s)
+    result = {field: str_float(value) for field, value in times.items()}
+    result.update({field.removesuffix("_s") + "_pct": pct(value, total_s)
+                   for field, value in times.items()})
+    return result
+
+
 def write_manifest(path: Path, args: argparse.Namespace, ns3_tool: Path, sizes: List[FatTreeSize]) -> None:
     manifest = {
         "created_at": dt.datetime.now().isoformat(timespec="seconds"),
@@ -383,6 +418,12 @@ TIME_BREAKDOWN_FIELDS = [
     "routing",
     "k",
     "init_total_s",
+    "node_bfs_route_compute_s",
+    "node_bfs_route_table_install_s",
+    "node_bfs_other_s",
+    "node_bfs_route_compute_pct",
+    "node_bfs_route_table_install_pct",
+    "node_bfs_other_pct",
     "topology_build_s",
     "routing_computation_s",
     "other_s",
@@ -498,6 +539,9 @@ def main() -> int:
                     topology_s = float_value(find_time_row(agg, "topology_build").get("duration_s"))
                     routing_s = float_value(find_time_row(agg, "routing_computation").get("duration_s"))
                     top_route_other_s = max(0.0, total_s - topology_s - routing_s)
+                    if rc != 0:
+                        raise SystemExit(f"{case_id} failed with rc={rc}; see {log_path}")
+                    fine_breakdown = node_bfs_breakdown(agg, agg.get("routing", routing), total_s)
 
                     summary_writer.writerow({
                         "case_id": case_id,
@@ -558,6 +602,7 @@ def main() -> int:
                         })
 
                     breakdown_row = {
+                        **fine_breakdown,
                         "case_id": case_id,
                         "repeat": repeat,
                         "routing": agg.get("routing", routing),
@@ -582,9 +627,6 @@ def main() -> int:
                     summary_file.flush()
                     time_file.flush()
                     breakdown_file.flush()
-
-                    if rc != 0:
-                        print(f"[WARN] {case_id} failed with rc={rc}; see {log_path}")
 
     print(f"[DONE] {out_dir}")
     print(f"  summary   : {summary_path}")
