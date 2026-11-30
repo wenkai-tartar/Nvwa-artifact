@@ -20,6 +20,7 @@ Correctness verification for src/datacenter:
 
 Notes:
 - This script runs programs and diffs packet traces in src/datacenter/examples/traces/.
+- Non-minimal comparisons explicitly use matching ring/UDP-flow workloads and OnOff replay.
 - It ignores comment lines starting with '#'.
 - It retries a case a few times if it exits non-zero (to handle occasional flakiness).
 """
@@ -144,6 +145,20 @@ def traffic_args(traffic_pattern: str, *, num_flows: Optional[int], flow_size: O
             args.append(f"--dataSize={flow_size}")
     if traffic_pattern == "flows" and num_flows is not None:
         args.append(f"--numFlows={num_flows}")
+    return args
+
+
+def nonminimal_traffic_args(traffic_pattern: str, *, num_flows: int,
+                            flow_size: int, baseline: bool) -> List[str]:
+    # Legacy baseline allreduce/flows use graph UDP / TCP BulkSend respectively.
+    # Select explicit constructor-compatible UDP workloads instead.
+    pattern = ({"allreduce": "ring-allreduce", "flows": "udp-flows"}[traffic_pattern]
+               if baseline else traffic_pattern)
+    args = [f"--trafficPattern={pattern}", f"--dataSize={flow_size}",
+            f"--flowSize={flow_size}", f"--numFlows={num_flows}",
+            "--dataRate=100Gbps", "--packetSize=1000"]
+    if not baseline:
+        args.append("--trafficReplayMode=onoff")
     return args
 
 
@@ -451,7 +466,8 @@ def build_nonminimal_cases(
                     "--routing=RuleBased",
                     "--debug=1",
                 ]
-                rb_cmd += traffic_args(traffic_pattern, num_flows=num_flows, flow_size=flow_size)
+                rb_cmd += nonminimal_traffic_args(
+                    traffic_pattern, num_flows=num_flows, flow_size=flow_size, baseline=False)
                 rb_src = constructor_packet_trace_path(traces, config, "RuleBased", "")
                 rb_dst = constructor_packet_trace_path(traces, config, rulebased_tag, "")
                 rb_copy_cmd = copy_trace_cmd(rb_src, rb_dst)
@@ -468,7 +484,8 @@ def build_nonminimal_cases(
                     "--debug=1",
                     f"--tracePrefix={trace_prefix}",
                 ]
-                base_cmd += traffic_args(traffic_pattern, num_flows=num_flows, flow_size=flow_size)
+                base_cmd += nonminimal_traffic_args(
+                    traffic_pattern, num_flows=num_flows, flow_size=flow_size, baseline=True)
 
                 # Compare baseline trace vs constructor trace (RuleBased)
                 left = dragonfly_packet_trace_path(traces, trace_prefix)
@@ -500,7 +517,8 @@ def build_nonminimal_cases(
                     "--routing=RuleBased",
                     "--debug=1",
                 ]
-                rb_cmd += traffic_args(traffic_pattern, num_flows=num_flows, flow_size=flow_size)
+                rb_cmd += nonminimal_traffic_args(
+                    traffic_pattern, num_flows=num_flows, flow_size=flow_size, baseline=False)
                 base_cmd = [
                     str(torus_detour),
                     f"--d={d}",
@@ -511,7 +529,8 @@ def build_nonminimal_cases(
                     "--debug=1",
                     f"--tracePrefix={trace_prefix}",
                 ]
-                base_cmd += traffic_args(traffic_pattern, num_flows=num_flows, flow_size=flow_size)
+                base_cmd += nonminimal_traffic_args(
+                    traffic_pattern, num_flows=num_flows, flow_size=flow_size, baseline=True)
 
                 left = torus_detour_packet_trace_path(traces, trace_prefix)
                 right = constructor_packet_trace_path(traces, config, "RuleBased", "")

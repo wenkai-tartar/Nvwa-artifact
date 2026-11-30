@@ -219,6 +219,32 @@ The kick-the-tires result directory includes:
 - `data/experiment_3_time_breakdown.csv`
 - `figures/figure1c/figure1c.pdf`
 
+### Non-Minimal Routing Correctness
+
+After building, run the four reviewer-reported small cases:
+
+```bash
+cd Nvwa
+python3 src/datacenter/experiments/correctness_check.py nonminimal \
+  --h 2 --d 5 --torus-stages 1,2 --retries 1
+```
+
+The runner compares Dragonfly Valiant/UGAL and Torus Detour stages 1/2 against
+RuleBased using identical UDP OnOff workloads. Its `allreduce` option selects
+constructor ring traffic and the explicit baseline `ring-allreduce` mode:
+one flow per host to its next neighbor, with
+`max(1, dataSize / hostCount) * 2 * (hostCount - 1)` bytes per flow.
+The `flows` option selects the baseline `udp-flows` mode to match constructor
+source/destination selection. Both sides use 1000-byte application packets at
+100Gbps, sources active from 1s to 5s and sinks from 0s to 5.5s.
+Legacy baseline `allreduce` (graph traffic) and `flows` (TCP BulkSend) modes are
+retained for existing experiments and are not used by these comparisons.
+
+Logs and trace diffs are under `Nvwa/results/correctness/`; packet traces are
+under `Nvwa/src/datacenter/examples/traces/`. Success requires matching packet
+trace lines after excluding comments and blank lines. To test larger scales,
+set `--h 2,4,6 --d 5,10,15`.
+
 ## Running Experiments
 
 This artifact contains the experiments described in the paper. The table below maps each experiment to the corresponding figures.

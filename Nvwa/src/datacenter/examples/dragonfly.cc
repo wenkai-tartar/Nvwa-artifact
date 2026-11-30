@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "nonminimal-correctness-traffic.h"
+
 #include "ns3/applications-module.h"
 #include "ns3/core-module.h"
 #include "ns3/datacenter-module.h"
@@ -489,6 +491,7 @@ main(int argc, char* argv[])
     uint32_t degree = 4;
     uint64_t dataSize = 1048576;
     std::string dataRate = "100Gbps";
+    uint32_t packetSize = 1000;
     uint32_t numFlows = 10;
     uint64_t flowSize = 1048576;
 
@@ -513,12 +516,13 @@ main(int argc, char* argv[])
     cmd.AddValue("ugalMetric", "UGAL queue metric: none, packets, bytes", ugalMetric);
     cmd.AddValue("rate", "Link data rate", rate);
     cmd.AddValue("delay", "Link delay", delay);
-    cmd.AddValue("trafficPattern", "Traffic pattern: allreduce, alltoall, or flows", trafficPattern);
+    cmd.AddValue("trafficPattern", "Traffic pattern: allreduce, alltoall, flows, ring-allreduce, or udp-flows", trafficPattern);
     cmd.AddValue("degree", "Degree for allreduce/alltoall logical graph", degree);
     cmd.AddValue("dataSize", "Allreduce flow size in bytes", dataSize);
     cmd.AddValue("dataRate", "Allreduce sending data rate", dataRate);
     cmd.AddValue("numFlows", "Number of flows (for flows pattern)", numFlows);
     cmd.AddValue("flowSize", "Flow size in bytes (for flows pattern)", flowSize);
+    cmd.AddValue("packetSize", "UDP correctness workload packet size in bytes", packetSize);
     cmd.AddValue("debug", "Enable debug traces", debug);
     cmd.AddValue("routerLevel", "StructuredTopology router level", routerLevel);
     cmd.AddValue("groupDimId", "StructuredAddress dim for group id", groupDimId);
@@ -876,7 +880,17 @@ main(int argc, char* argv[])
         }
     };
 
-    if (trafficPattern == "allreduce")
+    if (trafficPattern == "ring-allreduce" || trafficPattern == "udp-flows")
+    {
+        InstallNonminimalCorrectnessTraffic(hostNodes,
+                                           trafficPattern == "ring-allreduce",
+                                           dataSize,
+                                           numFlows,
+                                           flowSize,
+                                           dataRate,
+                                           packetSize);
+    }
+    else if (trafficPattern == "allreduce")
     {
         install_graph_traffic(degree);
     }
@@ -942,7 +956,7 @@ main(int argc, char* argv[])
     else
     {
         NS_FATAL_ERROR("Unknown traffic pattern: " << trafficPattern
-                       << ". Use 'allreduce', 'alltoall', or 'flows'.");
+                       << ". Use 'allreduce', 'alltoall', 'flows', 'ring-allreduce', or 'udp-flows'.");
     }
 
     Simulator::Run();

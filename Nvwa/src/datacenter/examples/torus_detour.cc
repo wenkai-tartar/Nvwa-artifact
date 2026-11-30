@@ -6,6 +6,8 @@
  * Baseline example for TorusDetourRouting (for correctness checking vs RuleBased Detour policy).
  */
 
+#include "nonminimal-correctness-traffic.h"
+
 #include "ns3/applications-module.h"
 #include "ns3/core-module.h"
 #include "ns3/datacenter-module.h"
@@ -198,6 +200,7 @@ main(int argc, char* argv[])
     uint32_t degree = 4;
     uint64_t dataSize = 1048576;
     std::string dataRate = "100Gbps";
+    uint32_t packetSize = 1000;
     bool debug = true;
     std::string tracePrefix = "torus_detour";
 
@@ -206,12 +209,13 @@ main(int argc, char* argv[])
     cmd.AddValue("transitFields", "Transit fields, e.g. 0,1,2", transitFields);
     cmd.AddValue("rate", "Link data rate", rate);
     cmd.AddValue("delay", "Link delay", delay);
-    cmd.AddValue("trafficPattern", "Traffic pattern: flows, allreduce, or alltoall", trafficPattern);
+    cmd.AddValue("trafficPattern", "Traffic pattern: flows, allreduce, alltoall, ring-allreduce, or udp-flows", trafficPattern);
     cmd.AddValue("numFlows", "Number of flows (flows pattern)", numFlows);
     cmd.AddValue("flowSize", "Flow size in bytes (flows pattern)", flowSize);
     cmd.AddValue("degree", "Degree of the logical graph (allreduce)", degree);
     cmd.AddValue("dataSize", "Data size in bytes (allreduce)", dataSize);
     cmd.AddValue("dataRate", "Application data rate (allreduce)", dataRate);
+    cmd.AddValue("packetSize", "UDP correctness workload packet size in bytes", packetSize);
     cmd.AddValue("debug", "Enable packet trace", debug);
     cmd.AddValue("tracePrefix", "Trace filename prefix", tracePrefix);
     cmd.Parse(argc, argv);
@@ -430,7 +434,17 @@ main(int argc, char* argv[])
         }
     };
 
-    if (trafficPattern == "allreduce")
+    if (trafficPattern == "ring-allreduce" || trafficPattern == "udp-flows")
+    {
+        InstallNonminimalCorrectnessTraffic(hostNodes,
+                                           trafficPattern == "ring-allreduce",
+                                           dataSize,
+                                           numFlows,
+                                           flowSize,
+                                           dataRate,
+                                           packetSize);
+    }
+    else if (trafficPattern == "allreduce")
     {
         // ========== AllReduce Traffic Pattern ==========
         install_graph_traffic(degree);
