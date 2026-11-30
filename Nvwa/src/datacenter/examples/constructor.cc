@@ -1348,6 +1348,16 @@ ApplyNonMinimalPolicyFromJson(const json& cfg, Ptr<StructuredTopology> topo)
         policy->SetTransitFields(fields);
     }
 
+    if (policy->GetTransitFields().empty())
+    {
+        // Keep this visible in optimized builds and emit once per configuration.
+        std::cerr << "[warning] nonMinimal algorithm=" << algorithm
+                  << " is enabled, but transitFields is missing or empty. "
+                     "No transit destination will be selected; non-minimal detours "
+                     "will not be performed. Set transitFields explicitly for this topology."
+                  << std::endl;
+    }
+
     if (auto ugal = DynamicCast<UgalPolicy>(policy))
     {
         double detourPenalty = nm.value("detourPenalty", 1.0);
