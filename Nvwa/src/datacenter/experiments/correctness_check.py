@@ -5,7 +5,7 @@ Correctness verification for src/datacenter:
 
 1) Failure correctness:
    Baseline: NodeBfsStrict
-   Compare packet trace consistency under the SAME failure events for
+   Compare packet trace consistency with kByHash on both sides and the SAME failure events for
      fattree k = 8,16,24,32
      failureRate = 0.001, 0.01, 0.1
 
@@ -165,12 +165,15 @@ def nonminimal_traffic_args(traffic_pattern: str, *, num_flows: int,
 def gen_fattree_config_name(k: int, bandwidth: str, delay: str) -> str:
     bw_clean = bandwidth.replace("Gbps", "g").replace("Mbps", "m").replace("bps", "b")
     delay_clean = delay.replace("us", "u").replace("ns", "n").replace("ms", "m")
-    return f"fattree_k{k}_{bw_clean}_{delay_clean}.json"
+    return f"fattree_hash_k{k}_{bw_clean}_{delay_clean}.json"
 
 
 def ensure_fattree_config(root: Path, k: int, bandwidth: str, delay: str) -> str:
     gen = root / "src/datacenter/examples/inputs/topology_generator.py"
-    cmd = [sys.executable, str(gen), "fattree", "--k", str(k), "--bandwidth", bandwidth, "--delay", delay]
+    # Both normal forwarding and failure exceptions use flow hashing.
+    cmd = [sys.executable, str(gen), "fattree", "--k", str(k),
+           "--bandwidth", bandwidth, "--delay", delay,
+           "--load-balance", "kByHash", "--output", "fattree_hash.json"]
     log = root / "results/correctness" / f"gen-ft-k{k}.log"
     rc = run(cmd, root, base_env(), log)
     if rc != 0:

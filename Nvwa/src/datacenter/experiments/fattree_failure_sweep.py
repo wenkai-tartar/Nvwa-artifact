@@ -178,6 +178,7 @@ def ns_configure_and_build(ns_tool: Path, build_profile: str, enable_examples: b
 
 
 def generate_fattree_json(root: Path, k: int, bandwidth: str, delay: str) -> str:
+    # Match exception routing: RuleBased and BFS both select ECMP ports by flow hash.
     gen = root / "src/datacenter/examples/inputs/topology_generator.py"
     if not gen.exists():
         raise SystemExit(f"未找到 generator：{gen}")
@@ -191,6 +192,10 @@ def generate_fattree_json(root: Path, k: int, bandwidth: str, delay: str) -> str
         bandwidth,
         "--delay",
         delay,
+        "--load-balance",
+        "kByHash",
+        "--output",
+        "fattree_hash.json",
     ]
     log = root / "results" / f"gen-fattree-k{k}-{int(time.time())}.log"
     rc, out = run_logged(cmd, root, log)
@@ -198,7 +203,7 @@ def generate_fattree_json(root: Path, k: int, bandwidth: str, delay: str) -> str
         raise SystemExit(f"生成 Fattree JSON 失败（k={k}, rc={rc}），详见：{log}")
 
     # generator 会输出 "Output file: <filename>"；也可以根据命名规则推导
-    # 我们优先解析输出；解析不到则 fallback 到惯例：fattree_k{k}_<bw>_<delay>.json
+    # 我们优先解析输出；解析不到则 fallback 到惯例：fattree_hash_k{k}_<bw>_<delay>.json
     m = re.search(r"^Output file:\s*(\S+)\s*$", out, re.M)
     if m:
         return m.group(1).strip()
@@ -206,7 +211,7 @@ def generate_fattree_json(root: Path, k: int, bandwidth: str, delay: str) -> str
     # fallback：与 topology_generator.py 的清洗规则对齐
     bw_clean = bandwidth.replace("Gbps", "g").replace("Mbps", "m").replace("bps", "b")
     delay_clean = delay.replace("us", "u").replace("ns", "n").replace("ms", "m")
-    return f"fattree_k{k}_{bw_clean}_{delay_clean}.json"
+    return f"fattree_hash_k{k}_{bw_clean}_{delay_clean}.json"
 
 
 @dataclass(frozen=True)
