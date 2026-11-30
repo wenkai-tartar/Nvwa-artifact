@@ -247,6 +247,33 @@ set `--h 2,4,6 --d 5,10,15`.
 
 ## Running Experiments
 
+Each individual experiment script prints a resource summary when it finishes,
+including on failure. No additional per-figure command is needed; the table
+below maps experiment scripts to their figures. The summary includes:
+
+- `resource_elapsed_s`: elapsed wall time for this script invocation, including
+  setup and builds when enabled.
+- `resource_peak_rss_gib`: the highest GNU `time` maximum RSS across commands
+  launched by the experiment runner, including their waited-for child processes.
+  This is the largest process peak, not the sum of data-point peaks or the
+  simultaneous memory of the entire process tree. Existing per-data-point CSV
+  measurements are retained.
+- `resource_exit_code`, the result directory, and the generated CSV paths.
+  A figure directory is reported if the experiment generated one; otherwise use
+  the plotting commands below.
+
+The same information is saved to `resource_summary.json` in the experiment
+result directory. Per-command measurements and a copy of each invocation summary
+are preserved under `resource_usage.*/`. Missing or interrupted measurements
+are marked with `resource_measurement_complete=0`, rather than reported as zero
+memory. The resource wrapper preserves the experiment exit status. GNU `time`
+is installed by `scripts/install_ubuntu_deps.sh`.
+
+This also works when an experiment is launched by the lightweight or full suite.
+The summary measures only the current invocation: resumed runs do not reuse
+resource measurements from skipped data points, and a suite that skips an entire
+completed experiment does not print a new measurement for it.
+
 This artifact contains the experiments described in the paper. The table below maps each experiment to the corresponding figures.
 
 

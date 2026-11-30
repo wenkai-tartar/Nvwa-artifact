@@ -17,10 +17,40 @@ ae_init_results_dir() {
   fi
 
   mkdir -p "${RESULTS_DIR}"
+  RESULTS_DIR="$(cd "${RESULTS_DIR}" && pwd)"
+  results_root="$(cd "${results_root}" && pwd)"
   printf '%s\n' "${RESULTS_DIR}" > "${results_root}/current_${prefix}.txt"
   export RUN_ID
   export RESULTS_DIR
   export AE_RESULTS_ROOT="${results_root}"
+  ae_start_resource_tracking
+}
+
+ae_start_resource_tracking() {
+  # Alias scripts exec another runner using the same result directory. Keep the
+  # original start and samples, but reinstall the EXIT trap after that exec.
+  if [[ "${AE_RESOURCE_RESULTS_DIR:-}" != "${RESULTS_DIR}" ||
+        -z "${AE_RESOURCE_START_NS:-}" || ! -d "${AE_RESOURCE_METRICS_DIR:-}" ]]; then
+    AE_RESOURCE_START_NS="$(python3 -c 'import time; print(time.monotonic_ns())')"
+    AE_RESOURCE_METRICS_DIR="$(mktemp -d "${RESULTS_DIR}/resource_usage.XXXXXX")"
+    AE_RESOURCE_RESULTS_DIR="${RESULTS_DIR}"
+  fi
+  AE_RESOURCE_SUMMARY_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/resource_summary.py"
+  export AE_RESOURCE_START_NS AE_RESOURCE_METRICS_DIR AE_RESOURCE_RESULTS_DIR AE_RESOURCE_SUMMARY_HELPER
+  trap 'ae_finish_resource_tracking "$?"' EXIT
+}
+
+ae_finish_resource_tracking() {
+  local rc="$1"
+  trap - EXIT
+  if ! python3 "${AE_RESOURCE_SUMMARY_HELPER}" \
+    --start-ns "${AE_RESOURCE_START_NS}" \
+    --results-dir "${RESULTS_DIR}" \
+    --metrics-dir "${AE_RESOURCE_METRICS_DIR}" \
+    --exit-code "${rc}"; then
+    echo "[warning] Could not write the experiment resource summary" >&2
+  fi
+  exit "${rc}"
 }
 
 ae_start_run_log() {
@@ -71,10 +101,16 @@ ae_install_signal_traps() {
 }
 
 ae_run() {
-  setsid "$@" &
+  if [[ ! -x /usr/bin/time ]]; then
+    echo "[error] GNU time is required; run bash scripts/install_ubuntu_deps.sh" >&2
+    return 127
+  fi
+  local metrics_file rc=0
+  metrics_file="$(mktemp "${AE_RESOURCE_METRICS_DIR}/command.XXXXXX")"
+  setsid /usr/bin/time -f 'elapsed_s=%e\nmax_rss_kib=%M\nexit_code=%x' \
+    -o "${metrics_file}" -- "$@" &
   ae_child_pgid="$!"
-  wait "${ae_child_pgid}"
-  local rc="$?"
+  wait "${ae_child_pgid}" || rc="$?"
   ae_child_pgid=""
   return "${rc}"
 }
